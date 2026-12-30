@@ -1,60 +1,112 @@
 -- ===== KEY SYSTEM =====
 do
     if not game:IsLoaded() then game.Loaded:Wait() end
-    local API = "https://kckafbjslquuwhtlydgo.supabase.co/functions/v1/verify"
+    local API = "https://muzszkmwaoqntefhscde.supabase.co/functions/v1/verify"
     local Http = game:GetService("HttpService")
     local plr = game:GetService("Players").LocalPlayer
     local send = (syn and syn.request) or http_request or request
     assert(send, "Your executor does not support HTTP requests")
     local hwid = gethwid and gethwid() or game:GetService("RbxAnalyticsService"):GetClientId()
 
-    local gui = Instance.new("ScreenGui")
-    gui.Name = "KeyGui"
-    gui.ResetOnSpawn = false
-    gui.DisplayOrder = 1000
-    gui.Parent = plr:WaitForChild("PlayerGui")
+    local WHITE, MUTED = Color3.fromRGB(240, 242, 248), Color3.fromRGB(140, 148, 168)
+    local ACCENT = Color3.fromRGB(255, 122, 61)
+    local RED, GREEN = Color3.fromRGB(255, 100, 100), Color3.fromRGB(80, 210, 140)
 
-    local function make(class, y, text)
+    local function new(class, parent, props)
         local o = Instance.new(class)
-        o.Size = UDim2.fromOffset(300, 36)
-        o.Position = UDim2.new(0.5, -150, 0.4, y)
-        o.BackgroundColor3 = Color3.fromRGB(32, 38, 48)
-        o.TextColor3 = Color3.new(1, 1, 1)
-        o.TextSize = 15
-        o.Text = text
-        o.Parent = gui
+        for k, v in pairs(props) do o[k] = v end
+        o.Parent = parent
+        return o
+    end
+    local function round(o, r) new("UICorner", o, { CornerRadius = UDim.new(0, r) }) end
+
+    local gui = new("ScreenGui", plr:WaitForChild("PlayerGui"), {
+        Name = "KeyGui", ResetOnSpawn = false, DisplayOrder = 1000, IgnoreGuiInset = true,
+    })
+    local card = new("Frame", gui, {
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(340, 230), BackgroundColor3 = Color3.fromRGB(19, 21, 29),
+        BorderSizePixel = 0,
+    })
+    round(card, 14)
+    new("UIStroke", card, { Color = Color3.fromRGB(48, 53, 70), Thickness = 1 })
+
+    local function label(class, y, h, text, props)
+        local o = new(class, card, {
+            Position = UDim2.fromOffset(20, y), Size = UDim2.new(1, -40, 0, h),
+            BackgroundTransparency = 1, BorderSizePixel = 0, Font = Enum.Font.Gotham,
+            TextSize = 13, TextColor3 = MUTED, Text = text,
+        })
+        for k, v in pairs(props or {}) do o[k] = v end
         return o
     end
 
-    local box = make("TextBox", 0, "")
-    box.PlaceholderText = "Enter key"
-    box.ClearTextOnFocus = false
-    local button = make("TextButton", 44, "Verify")
-    local status = make("TextLabel", 88, "")
+    label("TextLabel", 18, 24, "LuCore", {
+        Font = Enum.Font.GothamBold, TextSize = 20, TextColor3 = WHITE,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    })
+    label("TextLabel", 44, 18, "Enter your key to continue", { TextXAlignment = Enum.TextXAlignment.Left })
+    local close = new("TextButton", card, {
+        Position = UDim2.new(1, -40, 0, 12), Size = UDim2.fromOffset(28, 28),
+        BackgroundTransparency = 1, Text = "X", TextColor3 = MUTED,
+        Font = Enum.Font.GothamBold, TextSize = 14,
+    })
 
-    local verified, busy = false, false
-    button.Activated:Connect(function()
-        if busy then return end
-        busy = true
-        status.Text = "Checking..."
+    local box = label("TextBox", 76, 42, "", {
+        BackgroundTransparency = 0, BackgroundColor3 = Color3.fromRGB(30, 33, 45),
+        TextColor3 = WHITE, PlaceholderText = "LC-...", PlaceholderColor3 = MUTED,
+        ClearTextOnFocus = false, TextTruncate = Enum.TextTruncate.AtEnd,
+    })
+    round(box, 8)
+    local button = label("TextButton", 130, 42, "Verify key", {
+        BackgroundTransparency = 0, BackgroundColor3 = ACCENT,
+        TextColor3 = Color3.fromRGB(24, 14, 8), Font = Enum.Font.GothamBold, TextSize = 15,
+    })
+    round(button, 8)
+    local status = label("TextLabel", 184, 30, "", { TextWrapped = true })
+
+    local verified, closed, busy = false, false, false
+    local function say(text, color) status.Text, status.TextColor3 = text, color or MUTED end
+
+    local function submit()
+        if busy or verified then return end
+        -- strips spaces, line breaks and invisible characters added by copy/paste
+        local key = box.Text:gsub("[^%w%-]", "")
+        if #key ~= 27 then
+            say("Key looks incomplete. Use the copy button in the panel.", RED)
+            return
+        end
+        busy, button.Text = true, "Checking..."
+        say("")
+        local code
         local ok, data = pcall(function()
             local res = send({
                 Url = API, Method = "POST",
                 Headers = { ["Content-Type"] = "application/json" },
-                Body = Http:JSONEncode({ key = box.Text, hwid = hwid }),
+                Body = Http:JSONEncode({ key = key, hwid = tostring(hwid) }),
             })
+            code = res.StatusCode
             return Http:JSONDecode(res.Body)
         end)
-        busy = false
+        busy, button.Text = false, "Verify key"
         if ok and type(data) == "table" and data.ok == true then
+            say("Key accepted", GREEN)
+            task.wait(0.6)
             verified = true
+        elseif ok and type(data) == "table" and data.error then
+            say(tostring(data.error), RED)
         else
-            status.Text = ok and type(data) == "table" and data.error or "Could not reach the server"
+            say("Server error" .. (code and (" (" .. code .. ")") or ""), RED)
         end
-    end)
+    end
 
-    while not verified do task.wait(0.2) end
+    button.Activated:Connect(submit)
+    box.FocusLost:Connect(function(enter) if enter then submit() end end)
+    close.Activated:Connect(function() closed = true end)
+
+    while not (verified or closed) do task.wait(0.2) end
     gui:Destroy()
+    if closed then return end
 end
 -- ===== END OF KEY SYSTEM =====
 
@@ -39887,3 +39939,4 @@ end __part(...) end
 -- Blox Fruits - user edition (no Hybrid). Built by tools/make-user.cjs from games/bloxfruits/src.
 
 -- Sources: BloxFruits-User.luau 082445e5
+
